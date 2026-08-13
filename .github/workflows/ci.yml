@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: dshhub
+          POSTGRES_USER: dshhub
+          POSTGRES_PASSWORD: dshhub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dshhub -d dshhub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://dshhub:dshhub@127.0.0.1:5432/dshhub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @dshhub/database db:migrate
+      - run: pnpm --filter @dshhub/database test:integration
+      - run: pnpm build
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target api -t dshhub-api:test .
+      - run: docker build --target worker -t dshhub-worker:test .
+      - run: docker build --target web -t dshhub-web:test .

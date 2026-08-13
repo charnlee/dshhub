@@ -1,0 +1,29 @@
+{
+  "name": "dshhub",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "db:migrate": "dotenv -e .env -- pnpm --filter @dshhub/database db:migrate",
+    "db:seed": "dotenv -e .env -- pnpm --filter @dshhub/database db:seed",
+    "dev": "dotenv -e .env -- pnpm --filter @dshhub/web dev",
+    "dev:api": "dotenv -e .env -- pnpm --filter @dshhub/api dev",
+    "dev:worker": "dotenv -e .env -- pnpm --filter @dshhub/worker dev",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "pnpm -r --if-present lint",
+    "test": "pnpm -r --if-present test",
+    "test:integration": "dotenv -e .env -- pnpm --filter @dshhub/database test:integration",
+    "typecheck": "pnpm -r --if-present typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "dotenv-cli": "latest",
+    "prettier": "latest",
+    "typescript": "latest"
+  }
+}

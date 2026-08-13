@@ -1,0 +1,25 @@
+{
+  "name": "@dshhub/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx watch src/worker.ts",
+    "start": "node dist/worker.js",
+    "test": "NODE_ENV=test node --experimental-strip-types --test test/**/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dshhub/contracts": "workspace:*",
+    "@dshhub/database": "workspace:*",
+    "tar-stream": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "@types/tar-stream": "latest",
+    "tsx": "latest",
+    "tsup": "latest",
+    "typescript": "latest"
+  }
+}

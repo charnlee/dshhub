@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: dshhub
+      POSTGRES_USER: dshhub
+      POSTGRES_PASSWORD: dshhub
+    ports:
+      - '5432:5432'
+    volumes:
+      - dshhub-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U dshhub -d dshhub']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  dshhub-postgres:
