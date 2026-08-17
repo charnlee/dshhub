@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup'
 
 export default defineConfig({
-  entry: ['src/migrate.ts'],
+  entry: ['src/migrate.ts', 'src/seed.ts'],
   format: ['esm'],
   clean: true,
   sourcemap: true,

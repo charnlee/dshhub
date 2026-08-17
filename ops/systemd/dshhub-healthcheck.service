@@ -1,0 +1,9 @@
+[Unit]
+Description=Check DSH Hub production health and worker heartbeat
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/dshhub/.env.production
+ExecStart=/opt/dshhub/scripts/healthcheck-production.sh

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check DSH Hub production health every minute
+
+[Timer]
+OnBootSec=2m
+OnUnitActiveSec=1m
+AccuracySec=10s
+Unit=dshhub-healthcheck.service
+
+[Install]
+WantedBy=timers.target

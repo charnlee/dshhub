@@ -1,0 +1,12 @@
+[Unit]
+Description=Back up the DSH Hub PostgreSQL database
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/dshhub/.env.production
+ExecStart=/opt/dshhub/scripts/backup-postgres.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

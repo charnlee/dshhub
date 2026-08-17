@@ -19,6 +19,15 @@ configured. See [the architecture notes](doc/architecture.md) for system boundar
 Production deployment and operations are described in
 [the deployment guide](doc/deployment.md).
 
+## Implemented capabilities
+
+- Chinese-first marketplace with keyword, category, trust-level and sort filters
+- PostgreSQL-backed plugin, immutable release, publisher and submission records
+- npm and public GitHub indexing with pinned versions/commits and archive scanning
+- duplicate submission suppression, retry leases and a moderator review queue
+- approval-gated install plans compatible with the existing Harness plugin command
+- GitHub OAuth publishing, Issue Form ingestion, health probes and Prometheus metrics
+
 ## Development
 
 Requirements: Node.js 22.19+ and pnpm 10.
@@ -47,4 +56,12 @@ pnpm test:integration
 pnpm typecheck
 pnpm build
 pnpm format:check
+```
+
+The public API documentation is available at `/documentation/`. A typical client
+first calls `GET /v1/plugins`, reviews `POST /v1/plugins/:slug/install-plan`, and
+then applies the returned package spec with:
+
+```bash
+npx @deepseek-ai/dsh plugin --profile <profile> add <install-plan.install.spec>
 ```

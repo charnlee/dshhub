@@ -1,5 +1,11 @@
 import type { PluginSummary } from '@dshhub/contracts'
-import { ArrowUpRight, Download, FlaskConical, ShieldCheck } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Download,
+  FlaskConical,
+  ShieldCheck,
+  Star,
+} from 'lucide-react'
 import Link from 'next/link'
 
 import { PluginIcon } from '@/components/plugin-icon'
@@ -51,10 +57,16 @@ export function PluginCard({ plugin }: { plugin: PluginSummary }) {
 
         <div className="mt-auto flex items-center gap-3 border-t pt-4 text-xs text-muted-foreground">
           <span>v{plugin.version}</span>
-          <span className="flex items-center gap-1">
-            <Download className="size-3.5" />
-            {formatDownloads(plugin.downloads)}
+          <span className="flex items-center gap-1" title="GitHub Star">
+            <Star className="size-3.5" />
+            {formatDownloads(plugin.githubStars)}
           </span>
+          {plugin.downloads > 0 && (
+            <span className="flex items-center gap-1">
+              <Download className="size-3.5" />
+              {formatDownloads(plugin.downloads)}
+            </span>
+          )}
           <span className="ml-auto">作者：{plugin.publisher}</span>
         </div>
       </Card>

@@ -1,9 +1,11 @@
 import {
+  ChartNoAxesCombined,
   GitFork,
   LogIn,
   LogOut,
   PackagePlus,
   Search,
+  ShieldCheck,
   UserCircle,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -48,7 +50,12 @@ export async function SiteHeader() {
             </Link>
           </Button>
           <Button variant="ghost" size="icon" asChild>
-            <a href="https://github.com" aria-label="GitHub 源代码">
+            <a
+              href="https://github.com/charnlee/dshhub"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="GitHub 源代码"
+            >
               <GitFork />
             </a>
           </Button>
@@ -58,6 +65,20 @@ export async function SiteHeader() {
               发布插件
             </Link>
           </Button>
+          {publisher?.role === 'admin' && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/admin">
+                <ChartNoAxesCombined /> 后台
+              </Link>
+            </Button>
+          )}
+          {publisher?.role === 'moderator' && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/admin/reviews">
+                <ShieldCheck /> 审核
+              </Link>
+            </Button>
+          )}
           {publisher ? (
             <form
               action="/api/auth/logout"

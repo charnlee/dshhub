@@ -88,16 +88,14 @@ function inspectText(path: string, content: string): ArtifactFinding[] {
   return findings
 }
 
-export async function analyzeNpmTarball(input: {
-  tarballUrl: string
-  integrity: string
-  packageManifest: Record<string, unknown>
-  fetch?: typeof globalThis.fetch
-  allowedHosts?: string[]
-}): Promise<ArtifactAnalysis> {
-  const request = input.fetch ?? globalThis.fetch
-  const allowedHosts = new Set(input.allowedHosts ?? ['registry.npmjs.org'])
-  let currentUrl = new URL(input.tarballUrl)
+async function downloadTarball(input: {
+  url: string
+  fetch: typeof globalThis.fetch
+  allowedHosts: string[]
+  sourceLabel: string
+}) {
+  const allowedHosts = new Set(input.allowedHosts)
+  let currentUrl = new URL(input.url)
   let response: Response | undefined
   for (let redirects = 0; redirects <= 3; redirects += 1) {
     if (
@@ -106,7 +104,7 @@ export async function analyzeNpmTarball(input: {
     ) {
       throw new Error(`拒绝从未授权制品主机下载：${currentUrl.hostname}`)
     }
-    response = await request(currentUrl, {
+    response = await input.fetch(currentUrl, {
       headers: { accept: 'application/octet-stream' },
       redirect: 'manual',
       signal: AbortSignal.timeout(30_000),
@@ -114,25 +112,39 @@ export async function analyzeNpmTarball(input: {
     if (![301, 302, 303, 307, 308].includes(response.status)) break
     const location = response.headers.get('location')
     if (!location || redirects === 3)
-      throw new Error('npm 制品重定向无效或次数过多。')
+      throw new Error(`${input.sourceLabel} 制品重定向无效或次数过多。`)
     currentUrl = new URL(location, currentUrl)
   }
-  if (!response) throw new Error('无法下载 npm 制品。')
+  if (!response) throw new Error(`无法下载 ${input.sourceLabel} 制品。`)
   if (!response.ok)
-    throw new Error(`无法下载 npm 制品：HTTP ${response.status}。`)
+    throw new Error(
+      `无法下载 ${input.sourceLabel} 制品：HTTP ${response.status}。`,
+    )
   const declaredLength = Number(response.headers.get('content-length') ?? 0)
   if (declaredLength > maxCompressedBytes)
-    throw new Error('npm 制品压缩包超过大小限制。')
+    throw new Error(`${input.sourceLabel} 制品压缩包超过大小限制。`)
   const compressed = Buffer.from(await response.arrayBuffer())
   if (compressed.byteLength > maxCompressedBytes)
-    throw new Error('npm 制品压缩包超过大小限制。')
-  verifyIntegrity(compressed, input.integrity)
+    throw new Error(`${input.sourceLabel} 制品压缩包超过大小限制。`)
+  return compressed
+}
 
+async function analyzeTarball(input: {
+  compressed: Buffer
+  packageManifest: Record<string, unknown>
+  stripRootDirectory: boolean
+  integrityVerified: boolean
+}): Promise<ArtifactAnalysis> {
   const dsh = input.packageManifest.dsh as
     { bundle?: { patch?: unknown } } | undefined
   const patch = dsh?.bundle?.patch
   if (typeof patch !== 'string') throw new Error('无法确定 Bundle Patch 路径。')
-  const expectedPatch = `package/${patch.replace(/^\.\//, '')}`
+  const expectedPatch = patch.replace(/^\.\//, '')
+  const isExpectedPatch = (path: string) => {
+    if (!input.stripRootDirectory) return path === `package/${expectedPatch}`
+    const separator = path.indexOf('/')
+    return separator > 0 && path.slice(separator + 1) === expectedPatch
+  }
   const findings = analyzeManifestScripts(input.packageManifest)
   let fileCount = 0
   let unpackedBytes = 0
@@ -170,10 +182,10 @@ export async function analyzeNpmTarball(input: {
             path,
           })
         }
-        if (path === expectedPatch) bundlePatchFound = true
+        if (isExpectedPatch(path)) bundlePatchFound = true
 
         const shouldScan =
-          (path === expectedPatch || /\.(?:[cm]?[jt]s|ya?ml)$/.test(path)) &&
+          (isExpectedPatch(path) || /\.(?:[cm]?[jt]s|ya?ml)$/.test(path)) &&
           (header.size ?? 0) <= maxScannedFileBytes
         const chunks: Buffer[] = []
         if (shouldScan) stream.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -199,17 +211,59 @@ export async function analyzeNpmTarball(input: {
       resolve()
     })
     extract.on('error', fail)
-    Readable.from(compressed)
+    Readable.from(input.compressed)
       .pipe(createGunzip())
       .on('error', fail)
       .pipe(extract)
   })
 
   return {
-    integrityVerified: true,
+    integrityVerified: input.integrityVerified,
+    archiveSha256: createHash('sha256').update(input.compressed).digest('hex'),
     bundlePatchFound,
     fileCount,
     unpackedBytes,
     findings,
   }
+}
+
+export async function analyzeNpmTarball(input: {
+  tarballUrl: string
+  integrity: string
+  packageManifest: Record<string, unknown>
+  fetch?: typeof globalThis.fetch
+  allowedHosts?: string[]
+}): Promise<ArtifactAnalysis> {
+  const compressed = await downloadTarball({
+    url: input.tarballUrl,
+    fetch: input.fetch ?? globalThis.fetch,
+    allowedHosts: input.allowedHosts ?? ['registry.npmjs.org'],
+    sourceLabel: 'npm',
+  })
+  verifyIntegrity(compressed, input.integrity)
+  return analyzeTarball({
+    compressed,
+    packageManifest: input.packageManifest,
+    stripRootDirectory: false,
+    integrityVerified: true,
+  })
+}
+
+export async function analyzeGithubTarball(input: {
+  tarballUrl: string
+  packageManifest: Record<string, unknown>
+  fetch?: typeof globalThis.fetch
+}): Promise<ArtifactAnalysis> {
+  const compressed = await downloadTarball({
+    url: input.tarballUrl,
+    fetch: input.fetch ?? globalThis.fetch,
+    allowedHosts: ['github.com', 'codeload.github.com'],
+    sourceLabel: 'GitHub',
+  })
+  return analyzeTarball({
+    compressed,
+    packageManifest: input.packageManifest,
+    stripRootDirectory: true,
+    integrityVerified: true,
+  })
 }

@@ -20,6 +20,7 @@ export async function POST(request: Request) {
     githubId: `dev-${login}`,
     login,
     displayName: `${login}（本地开发）`,
+    role: process.env.DEV_AUTH_ROLE === 'admin' ? 'admin' : undefined,
   })
   const token = randomBytes(32).toString('base64url')
   const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)

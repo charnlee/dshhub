@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 
@@ -27,7 +27,11 @@ export async function GET(request: NextRequest) {
   const expectedState = cookieStore.get(oauthStateCookieName)?.value
   const state = request.nextUrl.searchParams.get('state')
   const code = request.nextUrl.searchParams.get('code')
-  if (!expectedState || !state || expectedState !== state || !code) {
+  const stateMatches =
+    Boolean(expectedState && state) &&
+    Buffer.byteLength(expectedState!) === Buffer.byteLength(state!) &&
+    timingSafeEqual(Buffer.from(expectedState!), Buffer.from(state!))
+  if (!stateMatches || !code) {
     return NextResponse.json(
       { message: 'GitHub OAuth 状态校验失败。' },
       { status: 400 },
@@ -58,6 +62,7 @@ export async function GET(request: NextRequest) {
         code,
       }),
       cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
     },
   )
   const token = (await tokenResponse.json()) as GithubTokenResponse
@@ -75,6 +80,7 @@ export async function GET(request: NextRequest) {
       'x-github-api-version': '2022-11-28',
     },
     cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
   })
   if (!userResponse.ok) {
     return NextResponse.json(
@@ -83,18 +89,29 @@ export async function GET(request: NextRequest) {
     )
   }
   const user = (await userResponse.json()) as GithubUser
+  const adminLogins = new Set(
+    (process.env.DSHHUB_ADMIN_LOGINS ?? '')
+      .split(',')
+      .map((login) => login.trim().toLowerCase())
+      .filter(Boolean),
+  )
   const publisher = await store.upsertGithubPublisher({
     githubId: String(user.id),
     login: user.login,
     displayName: user.name?.trim() || user.login,
     avatarUrl: user.avatar_url,
+    role: adminLogins.has(user.login.toLowerCase()) ? 'admin' : undefined,
   })
   const sessionToken = randomBytes(32).toString('base64url')
   const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+  await store.deleteExpiredWebSessions()
   await store.createWebSession(publisher.id, sessionToken, expires)
 
   const response = NextResponse.redirect(
-    new URL('/publish', request.nextUrl.origin),
+    new URL(
+      '/publish',
+      process.env.DSHHUB_PUBLIC_URL ?? request.nextUrl.origin,
+    ),
   )
   response.cookies.delete(oauthStateCookieName)
   response.cookies.set(

@@ -28,6 +28,7 @@ export interface PluginSummary {
   trustLevel: PluginTrustLevel
   verifiedAt: string
   downloads: number
+  githubStars: number
   featured?: boolean
 }
 
@@ -71,6 +72,7 @@ export interface ArtifactFinding {
 
 export interface ArtifactAnalysis {
   integrityVerified: boolean
+  archiveSha256?: string
   bundlePatchFound: boolean
   fileCount: number
   unpackedBytes: number
@@ -88,11 +90,27 @@ export interface InstallPlan {
   target: {
     profile: string
   }
+  install: {
+    operation: 'plugin-add'
+    spec: string
+    command: string
+  }
+  rollback: {
+    operation: 'plugin-remove'
+    packageName: string
+    command: string
+  }
   changes: {
     dependencies: string[]
     bundles: string[]
     loaderEntries: string[]
+    capabilities: string[]
     services: string[]
+  }
+  evidence: {
+    verification: VerificationReport
+    permissions: PluginPermission[]
+    analysis?: ArtifactAnalysis
   }
   warnings: string[]
   requiresApproval: true
@@ -121,7 +139,8 @@ export interface DshHubManifest {
 }
 
 export type SubmissionSource = 'npm' | 'github'
-export type SubmissionStatus = 'queued' | 'indexing' | 'published' | 'rejected'
+export type SubmissionStatus =
+  'queued' | 'indexing' | 'review_required' | 'published' | 'rejected'
 
 export interface CreateSubmissionInput {
   source: SubmissionSource
@@ -141,6 +160,8 @@ export interface Submission {
   status: SubmissionStatus
   error?: string
   pluginSlug?: string
+  reviewedBy?: string
+  reviewedAt?: string
   createdAt: string
   updatedAt: string
 }
@@ -164,6 +185,9 @@ export interface SearchPluginsInput {
   query?: string
   page?: number
   limit?: number
+  category?: string
+  trustLevel?: PluginTrustLevel
+  sort?: 'relevance' | 'downloads' | 'newest'
 }
 
 export interface IndexedPackage {
@@ -178,4 +202,5 @@ export interface IndexedPackage {
   indexedAt: string
   publishedAt?: string
   analysis?: ArtifactAnalysis
+  readme?: string[]
 }

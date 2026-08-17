@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   fetchGithubPackage,
   fetchNpmPackage,
+  readmeParagraphs,
   validatePackageManifest,
 } from '../src/sources.ts'
 
@@ -33,11 +34,19 @@ test('validates the DSH Hub package contract', () => {
   )
 })
 
+test('extracts safe, compact README paragraphs', () => {
+  assert.deepEqual(
+    readmeParagraphs('# Demo\n\nUse [the plugin](https://example.com) safely.'),
+    ['Use the plugin safely.'],
+  )
+})
+
 test('indexes an immutable npm release', async () => {
   const fetch = async () =>
     new Response(
       JSON.stringify({
         'dist-tags': { latest: '1.2.3' },
+        readme: '# Demo\n\nA useful demo plugin for Harness.',
         time: { '1.2.3': '2026-08-01T00:00:00.000Z' },
         versions: {
           '1.2.3': {
@@ -58,6 +67,7 @@ test('indexes an immutable npm release', async () => {
   assert.equal(indexed.version, '1.2.3')
   assert.equal(indexed.integrity, 'sha512-demo')
   assert.equal(indexed.publishedAt, '2026-08-01T00:00:00.000Z')
+  assert.deepEqual(indexed.readme, ['A useful demo plugin for Harness.'])
 })
 
 test('pins a GitHub submission to the resolved commit SHA', async () => {
@@ -72,6 +82,7 @@ test('pins a GitHub submission to the resolved commit SHA', async () => {
         { status: 200 },
       )
     }
+    if (url.includes('/readme?')) return new Response('', { status: 404 })
     return new Response(
       JSON.stringify({
         encoding: 'base64',

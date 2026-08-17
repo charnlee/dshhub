@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   boolean,
   index,
@@ -79,6 +80,7 @@ export const plugins = pgTable(
       .default('UNLICENSED')
       .notNull(),
     downloads: integer('downloads').default(0).notNull(),
+    githubStars: integer('github_stars').default(0).notNull(),
     latestReleaseId: uuid('latest_release_id'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
@@ -149,6 +151,9 @@ export const submissions = pgTable(
     status: varchar('status', { length: 30 }).default('queued').notNull(),
     error: text('error'),
     pluginSlug: varchar('plugin_slug', { length: 160 }),
+    dedupeKey: varchar('dedupe_key', { length: 64 }).notNull(),
+    reviewedBy: varchar('reviewed_by', { length: 200 }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     requestedBy: varchar('requested_by', { length: 200 }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
@@ -159,6 +164,9 @@ export const submissions = pgTable(
   },
   (table) => [
     index('submissions_status_idx').on(table.status, table.createdAt),
+    uniqueIndex('submissions_active_dedupe_uidx')
+      .on(table.dedupeKey)
+      .where(sql`${table.status} IN ('queued', 'indexing', 'review_required')`),
   ],
 )
 
@@ -188,4 +196,41 @@ export const indexJobs = pgTable(
       .notNull(),
   },
   (table) => [index('index_jobs_claim_idx').on(table.status, table.runAfter)],
+)
+
+export const workerHeartbeats = pgTable(
+  'worker_heartbeats',
+  {
+    workerId: varchar('worker_id', { length: 200 }).primaryKey(),
+    startedAt: timestamp('started_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index('worker_heartbeats_seen_idx').on(table.lastSeenAt)],
+)
+
+export const pageViews = pgTable(
+  'page_views',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    viewKey: varchar('view_key', { length: 64 }).notNull(),
+    visitorHash: varchar('visitor_hash', { length: 64 }).notNull(),
+    path: varchar('path', { length: 500 }).notNull(),
+    referrerHost: varchar('referrer_host', { length: 255 }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('page_views_view_key_uidx').on(table.viewKey),
+    index('page_views_created_at_idx').on(table.createdAt),
+    index('page_views_path_created_at_idx').on(table.path, table.createdAt),
+    index('page_views_visitor_created_at_idx').on(
+      table.visitorHash,
+      table.createdAt,
+    ),
+  ],
 )

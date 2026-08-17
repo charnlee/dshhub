@@ -25,12 +25,12 @@ import { searchPlugins } from '@/lib/registry'
 const categories = [
   {
     name: '开发工具',
-    description: 'Git、代码审查、CI 和 Issue 工作流',
+    description: '文件引用、状态回退和终端开发体验',
     icon: Braces,
   },
   {
-    name: '模型与路由',
-    description: '模型提供者、网关和用量策略',
+    name: '视觉',
+    description: '图片理解、OCR、定位与视觉路由',
     icon: GitBranch,
   },
   {
@@ -48,18 +48,19 @@ const categories = [
 const trustSignals = [
   {
     icon: ScanSearch,
-    title: '安装前自动分析',
-    description: '检查 Manifest、依赖、脚本、权限以及 Loader 配置变化。',
+    title: '展示已经获得的证据',
+    description: '分别标明制品完整性、静态分析以及仍在等待的验证项。',
   },
   {
     icon: Workflow,
-    title: '组合变更预览',
-    description: '授权前查看 Profile、Bundle、Service 和工具的准确变化。',
+    title: '安装前生成计划',
+    description:
+      '确认前查看目标 Profile、固定版本、Bundle、能力、风险和回滚命令。',
   },
   {
     icon: LockKeyhole,
-    title: '可验证的发布版本',
-    description: '持续展示精确版本、制品完整性、来源证明和兼容性结果。',
+    title: '不把待验证当作通过',
+    description: '来源、沙箱和兼容性没有完成时，界面会明确显示“待验证”。',
   },
 ]
 
@@ -81,22 +82,22 @@ export default async function HomePage() {
             为你的 Harness 找到恰到好处的能力。
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-8 text-muted-foreground sm:text-xl">
-            按能力发现插件，检查兼容性与风险，通过明确且可回滚的计划完成安装。
+            按能力发现插件，区分已有证据与待验证项，通过明确且可回滚的计划完成安装。
           </p>
           <SearchBox className="mx-auto mt-10 max-w-2xl" />
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
             <span>试试：</span>
             <Link
-              href="/plugins?q=GitHub+pull+request"
+              href="/plugins?q=视觉"
               className="rounded-full border bg-background px-2.5 py-1 hover:text-foreground"
             >
-              审查 GitHub Pull Request
+              图片理解与 OCR
             </Link>
             <Link
-              href="/plugins?q=local+memory"
+              href="/plugins?q=长期记忆"
               className="rounded-full border bg-background px-2.5 py-1 hover:text-foreground"
             >
-              私有本地记忆
+              长期记忆
             </Link>
           </div>
         </div>
@@ -177,25 +178,22 @@ export default async function HomePage() {
               <span className="size-2 rounded-full bg-red-400" />
               <span className="size-2 rounded-full bg-amber-400" />
               <span className="size-2 rounded-full bg-emerald-400" />
-              <span className="ml-2">安装计划</span>
+              <span className="ml-2">安装计划示例</span>
             </div>
             <div className="space-y-2 pt-4">
               <p>
                 <span className="text-emerald-400">+</span> 依赖
-                @dshhub/github-toolkit@1.4.2
+                @deepseek-harness-tui/dsh-tui@0.7.3
               </p>
               <p>
-                <span className="text-emerald-400">+</span> 服务 github
+                <span className="text-emerald-400">+</span> Bundle dsh-tui
               </p>
               <p>
-                <span className="text-emerald-400">+</span> 工具 github.search,
-                github.pull_request
+                <span className="text-emerald-400">+</span> 界面 terminal.tui
               </p>
               <p>
-                <span className="text-amber-300">!</span> 网络 api.github.com
-              </p>
-              <p>
-                <span className="text-amber-300">!</span> 凭据 GITHUB_TOKEN
+                <span className="text-amber-300">!</span>{' '}
+                静态分析、沙箱与兼容性状态分别展示
               </p>
               <p className="pt-2 text-neutral-500">
                 不会替换现有 Loader 条目。

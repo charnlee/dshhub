@@ -22,6 +22,27 @@
       "when": 1786672800000,
       "tag": "0002_artifact_analysis",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1786932000000,
+      "tag": "0003_submission_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1786935600000,
+      "tag": "0004_worker_heartbeats",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1786942800000,
+      "tag": "0005_analytics_and_stars",
+      "breakpoints": true
     }
   ]
 }

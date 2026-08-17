@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 
+import { AnalyticsTracker } from '@/components/analytics-tracker'
 import { SiteFooter } from '@/components/site-footer'
 import { SiteHeader } from '@/components/site-header'
 
@@ -19,6 +20,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <body className="font-sans antialiased">
+        <AnalyticsTracker />
         <SiteHeader />
         <main>{children}</main>
         <SiteFooter />

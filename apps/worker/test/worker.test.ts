@@ -3,7 +3,10 @@ import { test } from 'node:test'
 
 import type { IndexedPackage } from '@dshhub/contracts'
 
-import { publicationPolicyError } from '../src/policy.ts'
+import {
+  publicationPolicyError,
+  publicationReviewReason,
+} from '../src/policy.ts'
 
 function indexedPackage(): IndexedPackage {
   return {
@@ -54,4 +57,14 @@ test('publication policy rejects declared shell permission', () => {
   const indexed = indexedPackage()
   indexed.manifest.permissions = { shell: true }
   assert.match(publicationPolicyError(indexed)?.message ?? '', /shell/)
+})
+
+test('publication policy sends warning findings to review', () => {
+  const indexed = indexedPackage()
+  indexed.analysis!.findings.push({
+    code: 'filesystem-api',
+    severity: 'warning',
+    message: '源代码使用文件系统 API',
+  })
+  assert.match(publicationReviewReason(indexed) ?? '', /人工审核/)
 })
