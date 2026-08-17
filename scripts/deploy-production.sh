@@ -27,6 +27,7 @@ fi
 
 docker compose --env-file "${env_file}" -f compose.production.yaml up -d --remove-orphans
 DSHHUB_PROJECT_DIR="${project_dir}" DSHHUB_ENV_FILE="${env_file}" \
+  DSHHUB_HEALTH_RETRIES=12 DSHHUB_HEALTH_RETRY_DELAY_SECONDS=5 \
   "${project_dir}/scripts/healthcheck-production.sh"
 
 printf '%s\n' "${target_revision}" >"${state_dir}/current-revision"

@@ -3,6 +3,8 @@ set -Eeuo pipefail
 
 public_url="${DSHHUB_PUBLIC_URL:-https://dshhub.cn}"
 api_url="${DSHHUB_API_PUBLIC_URL:-https://api.dshhub.cn}"
+retries="${DSHHUB_HEALTH_RETRIES:-1}"
+retry_delay="${DSHHUB_HEALTH_RETRY_DELAY_SECONDS:-5}"
 
 alert() {
   local message="$1"
@@ -20,12 +22,25 @@ on_error() {
 }
 trap on_error ERR
 
-curl --fail --silent --show-error --max-time 10 "${public_url}/api/health" >/dev/null
-curl --fail --silent --show-error --max-time 10 "${api_url}/health/live" >/dev/null
-curl --fail --silent --show-error --max-time 10 "${api_url}/health/ready" >/dev/null
+check_url() {
+  local url="$1"
+  local attempt
+  for ((attempt = 1; attempt <= retries; attempt += 1)); do
+    if curl --fail --silent --show-error --max-time 10 "${url}" >/dev/null; then
+      return 0
+    fi
+    if ((attempt < retries)); then sleep "${retry_delay}"; fi
+  done
+  return 1
+}
+
+check_url "${public_url}/api/health"
+check_url "${api_url}/health/live"
+check_url "${api_url}/health/ready"
 
 if [[ -n "${METRICS_TOKEN:-}" ]]; then
   metrics="$(curl --fail --silent --show-error --max-time 10 \
+    --retry "${retries}" --retry-delay "${retry_delay}" --retry-all-errors \
     -H "Authorization: Bearer ${METRICS_TOKEN}" "${api_url}/metrics")"
   grep -Eq '^dshhub_active_workers [1-9][0-9]*$' <<<"${metrics}"
 fi
