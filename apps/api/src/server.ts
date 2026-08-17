@@ -1,8 +1,16 @@
 import { buildApp } from './app.js'
 
 if (process.env.NODE_ENV === 'production') {
-  for (const name of ['DATABASE_URL', 'DSHHUB_PUBLISH_TOKEN'] as const) {
+  for (const name of [
+    'DATABASE_URL',
+    'DSHHUB_PUBLISH_TOKEN',
+    'METRICS_TOKEN',
+  ] as const) {
     if (!process.env[name]) throw new Error(`生产环境缺少 ${name}。`)
+  }
+  for (const name of ['DSHHUB_PUBLISH_TOKEN', 'METRICS_TOKEN'] as const) {
+    if (process.env[name]!.length < 32)
+      throw new Error(`生产环境 ${name} 至少需要 32 个字符。`)
   }
 }
 

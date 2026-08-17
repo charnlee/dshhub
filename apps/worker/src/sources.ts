@@ -1,11 +1,10 @@
 import type {
-  ArtifactAnalysis,
   CreateSubmissionInput,
   DshHubManifest,
   IndexedPackage,
 } from '@dshhub/contracts'
 
-import { analyzeManifestScripts, analyzeNpmTarball } from './analyzer.ts'
+import { analyzeGithubTarball, analyzeNpmTarball } from './analyzer.ts'
 
 export interface SourceOptions {
   fetch?: typeof globalThis.fetch
@@ -13,6 +12,27 @@ export interface SourceOptions {
   npmRegistry?: string
   publisherLogin?: string
   analyzeArtifacts?: boolean
+}
+
+export function readmeParagraphs(markdown: unknown) {
+  if (typeof markdown !== 'string') return []
+  return markdown
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/<[^>]+>/g, '')
+    .split(/\n\s*\n/)
+    .map((paragraph) =>
+      paragraph
+        .replace(/^#{1,6}\s+/gm, '')
+        .replace(/^[-*+]\s+/gm, '')
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/[`*_~]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter((paragraph) => paragraph.length >= 10)
+    .slice(0, 12)
+    .map((paragraph) => paragraph.slice(0, 800))
 }
 
 function assertRecord(
@@ -167,6 +187,7 @@ export async function fetchNpmPackage(
     indexedAt: new Date().toISOString(),
     publishedAt: publishTimes?.[version],
     analysis,
+    readme: readmeParagraphs(metadata.readme),
   }
 }
 
@@ -179,6 +200,37 @@ function parseGithubRepository(repository: string) {
   const repo = rawRepo?.replace(/\.git$/, '')
   if (!owner || !repo) throw new Error('GitHub 仓库地址无效。')
   return { owner, repo }
+}
+
+async function fetchGithubReadme(input: {
+  owner: string
+  repo: string
+  commitSha: string
+  request: typeof globalThis.fetch
+  headers: Record<string, string>
+}) {
+  try {
+    const response = await input.request(
+      `https://api.github.com/repos/${input.owner}/${input.repo}/readme?ref=${input.commitSha}`,
+      {
+        headers: input.headers,
+        signal: AbortSignal.timeout(15_000),
+      },
+    )
+    if (!response.ok) return []
+    const document = (await response.json()) as Record<string, unknown>
+    if (document.encoding !== 'base64' || typeof document.content !== 'string')
+      return []
+    return readmeParagraphs(
+      Buffer.from(document.content.replaceAll('\n', ''), 'base64').toString(
+        'utf8',
+      ),
+    )
+  } catch {
+    // README is optional metadata; a transient GitHub API failure must not
+    // invalidate an otherwise verified immutable release.
+    return []
+  }
 }
 
 export async function fetchGithubPackage(
@@ -204,12 +256,7 @@ export async function fetchGithubPackage(
     throw new Error(`GitHub Commit API 返回 ${commitResponse.status}。`)
   const commit = (await commitResponse.json()) as Record<string, unknown>
   const commitSha = typeof commit.sha === 'string' ? commit.sha : undefined
-  const commitDetails = commit.commit as Record<string, unknown> | undefined
-  const treeDetails = commitDetails?.tree as Record<string, unknown> | undefined
-  const treeSha =
-    typeof treeDetails?.sha === 'string' ? treeDetails.sha : undefined
-  if (!commitSha || !treeSha)
-    throw new Error('GitHub 响应缺少 Commit 或 Tree SHA。')
+  if (!commitSha) throw new Error('GitHub 响应缺少 Commit SHA。')
 
   const response = await request(
     `https://api.github.com/repos/${owner}/${repo}/contents/package.json?ref=${commitSha}`,
@@ -226,64 +273,39 @@ export async function fetchGithubPackage(
     ),
   ) as Record<string, unknown>
   const hubManifest = validatePackageManifest(packageManifest)
-  const dsh = packageManifest.dsh as { bundle?: { patch?: unknown } }
-  const patch = dsh.bundle?.patch
-  if (typeof patch !== 'string') throw new Error('无法确定 Bundle Patch 路径。')
-  const normalizedPatch = patch.replace(/^\.\//, '')
-  let analysis: ArtifactAnalysis | undefined
-  if (options.analyzeArtifacts !== false) {
-    const treeResponse = await request(
-      `https://api.github.com/repos/${owner}/${repo}/git/trees/${treeSha}?recursive=1`,
-      { headers, signal: AbortSignal.timeout(15_000) },
-    )
-    if (!treeResponse.ok)
-      throw new Error(`GitHub Tree API 返回 ${treeResponse.status}。`)
-    const tree = (await treeResponse.json()) as Record<string, unknown>
-    if (tree.truncated) throw new Error('GitHub 文件树过大，无法完整验证。')
-    const entries = Array.isArray(tree.tree)
-      ? (tree.tree as Array<Record<string, unknown>>)
-      : []
-    const bundlePatchFound = entries.some(
-      (entry) => entry.path === normalizedPatch,
-    )
-    if (!bundlePatchFound)
-      throw new Error(`仓库中不存在 Bundle Patch：${normalizedPatch}`)
-    const findings = analyzeManifestScripts(packageManifest)
-    for (const entry of entries) {
-      if (typeof entry.path === 'string' && entry.path.endsWith('.node')) {
-        findings.push({
-          code: 'native-addon',
-          severity: 'high',
-          message: '仓库包含 Node.js 原生扩展。',
-          path: entry.path,
-        })
-      }
-    }
-    analysis = {
-      integrityVerified: true,
-      bundlePatchFound,
-      fileCount: entries.length,
-      unpackedBytes: entries.reduce(
-        (total, entry) =>
-          total + (typeof entry.size === 'number' ? entry.size : 0),
-        0,
-      ),
-      findings,
-    }
+  if (input.version && input.version !== packageManifest.version) {
+    throw new Error('提交版本与 GitHub package.json 版本不一致。')
   }
+  const tarballUrl = `https://github.com/${owner}/${repo}/archive/${commitSha}.tar.gz`
+  const analysis =
+    options.analyzeArtifacts === false
+      ? undefined
+      : await analyzeGithubTarball({
+          tarballUrl,
+          packageManifest,
+          fetch: request,
+        })
+  const readme = await fetchGithubReadme({
+    owner,
+    repo,
+    commitSha,
+    request,
+    headers,
+  })
 
   return {
     source: 'github',
     packageName: String(packageManifest.name),
     version: input.version ?? String(packageManifest.version),
     integrity: `git:${commitSha}`,
-    tarballUrl: `https://github.com/${owner}/${repo}/archive/${commitSha}.tar.gz`,
+    tarballUrl,
     repository: `https://github.com/${owner}/${repo}`,
     manifest: hubManifest,
     packageManifest,
     indexedAt: new Date().toISOString(),
     publishedAt: new Date().toISOString(),
     analysis,
+    readme,
   }
 }
 

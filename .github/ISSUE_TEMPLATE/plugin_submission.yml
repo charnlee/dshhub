@@ -1,0 +1,50 @@
+name: 提交插件
+description: 提交一个 npm 包或 GitHub 仓库供 DSH Hub 收录。
+title: 'Submit plugin: '
+labels: ['plugin-submission']
+body:
+  - type: dropdown
+    id: source
+    attributes:
+      label: 来源
+      options: [npm, GitHub]
+    validations: { required: true }
+  - type: input
+    id: package
+    attributes:
+      label: npm 包名
+      description: GitHub-only 插件可留空。
+      placeholder: '@scope/dsh-plugin'
+  - type: input
+    id: repository
+    attributes:
+      label: GitHub 仓库
+      placeholder: https://github.com/owner/repository
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: 版本、Tag 或 Commit SHA
+      placeholder: 1.0.0 / v1.0.0 / commit SHA
+  - type: input
+    id: profile
+    attributes:
+      label: 推荐 Profile
+      placeholder: web
+    validations: { required: true }
+  - type: textarea
+    id: summary
+    attributes:
+      label: 插件简介
+    validations: { required: true }
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 发布检查
+      options:
+        - label: 仓库公开并包含许可证。
+          required: true
+        - label: package.json 包含 dsh.bundle 和 dshhub Manifest。
+          required: true
+        - label: 提交版本包含构建产物，不依赖安装期构建脚本。
+          required: true

@@ -1,4 +1,8 @@
-import type { CreateSubmissionInput, InstallPlan } from '@dshhub/contracts'
+import type {
+  CreateSubmissionInput,
+  InstallPlan,
+  SubmissionStatus,
+} from '@dshhub/contracts'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
@@ -173,9 +177,24 @@ export async function buildApp(options: BuildAppOptions = {}) {
     }
   }
 
+  async function requireModerator(
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ) {
+    await requirePublisher(request, reply)
+    if (reply.sent) return
+    const role = request.headers['x-dshhub-role']
+    if (role !== 'moderator' && role !== 'admin') {
+      return reply.code(403).send({
+        error: 'moderator_required',
+        message: '此操作需要审核员权限。',
+      })
+    }
+  }
+
   app.get('/health', { schema: { hide: true } }, async () => ({
     status: 'ok',
-    storage: process.env.DATABASE_URL ? 'postgresql' : 'memory',
+    storage: store.storage,
   }))
   app.get('/health/live', { schema: { hide: true } }, async () => ({
     status: 'ok',
@@ -193,8 +212,48 @@ export async function buildApp(options: BuildAppOptions = {}) {
     },
   )
 
+  app.get('/metrics', { schema: { hide: true } }, async (request, reply) => {
+    const metricsToken = process.env.METRICS_TOKEN
+    if (
+      process.env.NODE_ENV === 'production' &&
+      (!metricsToken ||
+        request.headers.authorization !== `Bearer ${metricsToken}`)
+    ) {
+      return reply.code(401).send({ error: 'unauthorized' })
+    }
+    const metrics = (await store.operationalMetrics?.()) ?? {
+      queuedJobs: 0,
+      reviewRequired: 0,
+      failedJobs: 0,
+      oldestQueuedSeconds: 0,
+      activeWorkers: 0,
+    }
+    const lines = [
+      '# TYPE dshhub_index_jobs gauge',
+      `dshhub_index_jobs{status="queued"} ${metrics.queuedJobs}`,
+      `dshhub_index_jobs{status="review_required"} ${metrics.reviewRequired}`,
+      `dshhub_index_jobs{status="failed"} ${metrics.failedJobs}`,
+      '# TYPE dshhub_oldest_queued_job_seconds gauge',
+      `dshhub_oldest_queued_job_seconds ${metrics.oldestQueuedSeconds}`,
+      '# TYPE dshhub_active_workers gauge',
+      `dshhub_active_workers ${metrics.activeWorkers}`,
+      '# TYPE dshhub_process_uptime_seconds gauge',
+      `dshhub_process_uptime_seconds ${Math.floor(process.uptime())}`,
+    ]
+    return reply
+      .type('text/plain; version=0.0.4; charset=utf-8')
+      .send(`${lines.join('\n')}\n`)
+  })
+
   app.get<{
-    Querystring: { q?: string; page?: number; limit?: number }
+    Querystring: {
+      q?: string
+      page?: number
+      limit?: number
+      category?: string
+      trust?: 'verified' | 'community' | 'experimental'
+      sort?: 'relevance' | 'downloads' | 'newest'
+    }
   }>(
     '/v1/plugins',
     {
@@ -207,6 +266,16 @@ export async function buildApp(options: BuildAppOptions = {}) {
             q: { type: 'string', maxLength: 200 },
             page: { type: 'integer', minimum: 1, default: 1 },
             limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+            category: { type: 'string', minLength: 1, maxLength: 80 },
+            trust: {
+              type: 'string',
+              enum: ['verified', 'community', 'experimental'],
+            },
+            sort: {
+              type: 'string',
+              enum: ['relevance', 'downloads', 'newest'],
+              default: 'relevance',
+            },
           },
         },
       },
@@ -216,6 +285,9 @@ export async function buildApp(options: BuildAppOptions = {}) {
         query: request.query.q,
         page: request.query.page,
         limit: request.query.limit,
+        category: request.query.category,
+        trustLevel: request.query.trust,
+        sort: request.query.sort,
       }),
   )
 
@@ -239,7 +311,12 @@ export async function buildApp(options: BuildAppOptions = {}) {
           type: 'object',
           additionalProperties: false,
           properties: {
-            profile: { type: 'string', minLength: 1, maxLength: 120 },
+            profile: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 120,
+              pattern: '^[A-Za-z0-9._-]+$',
+            },
           },
         },
       },
@@ -249,6 +326,28 @@ export async function buildApp(options: BuildAppOptions = {}) {
       const plugin = await store.getPlugin(request.params.slug)
       if (!plugin) return reply.code(404).send({ error: 'plugin_not_found' })
 
+      const profile = request.body?.profile ?? 'web'
+      const spec =
+        plugin.artifact?.integrity.startsWith('git:') &&
+        plugin.artifact.tarballUrl
+          ? plugin.artifact.tarballUrl
+          : `${plugin.packageName}@${plugin.version}`
+      const warnings = plugin.permissions.map(
+        (permission) => `${permission.label}：${permission.detail}`,
+      )
+      const verificationWarnings = [
+        ['构建来源证明', plugin.verification.provenance],
+        ['静态分析', plugin.verification.staticAnalysis],
+        ['沙箱测试', plugin.verification.sandboxTest],
+        ['兼容性验证', plugin.verification.compatibility.status],
+      ] as const
+      for (const [label, state] of verificationWarnings) {
+        if (state === 'pending') warnings.push(`${label}尚未完成。`)
+        if (state === 'warning')
+          warnings.push(`${label}存在警告，请查看验证证据。`)
+        if (state === 'failed') warnings.push(`${label}失败，不建议安装。`)
+      }
+
       const plan: InstallPlan = {
         schemaVersion: 1,
         plugin: {
@@ -257,16 +356,32 @@ export async function buildApp(options: BuildAppOptions = {}) {
           version: plugin.version,
           integrity: plugin.artifact?.integrity ?? 'unavailable-in-preview',
         },
-        target: { profile: request.body?.profile ?? 'default' },
+        target: { profile },
+        install: {
+          operation: 'plugin-add',
+          spec,
+          command: `npx @deepseek-ai/dsh plugin --profile ${profile} add ${spec}`,
+        },
+        rollback: {
+          operation: 'plugin-remove',
+          packageName: plugin.packageName,
+          command: `npx @deepseek-ai/dsh plugin --profile ${profile} remove ${plugin.packageName}`,
+        },
         changes: {
-          dependencies: [`${plugin.packageName}@${plugin.version}`],
+          dependencies: [spec],
           bundles: [plugin.packageName],
-          loaderEntries: plugin.capabilities.map((capability) => capability.id),
+          loaderEntries: [],
+          capabilities: plugin.capabilities.map((capability) => capability.id),
           services: plugin.capabilities
             .filter((capability) => capability.kind === 'service')
             .map((capability) => capability.id),
         },
-        warnings: plugin.permissions.map((permission) => permission.detail),
+        evidence: {
+          verification: plugin.verification,
+          permissions: plugin.permissions,
+          analysis: plugin.analysis,
+        },
+        warnings,
         requiresApproval: true,
       }
       return plan
@@ -312,6 +427,89 @@ export async function buildApp(options: BuildAppOptions = {}) {
       )
       if (!submission)
         return reply.code(404).send({ error: 'submission_not_found' })
+      return submission
+    },
+  )
+
+  app.get<{
+    Querystring: { status?: SubmissionStatus; limit?: number }
+  }>(
+    '/v1/admin/submissions',
+    {
+      preHandler: requireModerator,
+      schema: {
+        summary: '审核队列',
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            status: {
+              type: 'string',
+              enum: [
+                'queued',
+                'indexing',
+                'review_required',
+                'published',
+                'rejected',
+              ],
+              default: 'review_required',
+            },
+            limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!store.listSubmissions)
+        return reply.code(503).send({ error: 'moderation_unavailable' })
+      return {
+        items: await store.listSubmissions(
+          request.query.status,
+          request.query.limit,
+        ),
+      }
+    },
+  )
+
+  app.post<{
+    Params: { id: string }
+    Body: { action: 'approve' | 'reject'; reason?: string }
+  }>(
+    '/v1/admin/submissions/:id/review',
+    {
+      preHandler: requireModerator,
+      schema: {
+        summary: '审核插件提交',
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id'],
+          properties: { id: { type: 'string', format: 'uuid' } },
+        },
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['action'],
+          properties: {
+            action: { type: 'string', enum: ['approve', 'reject'] },
+            reason: { type: 'string', maxLength: 2000 },
+          },
+        },
+      },
+      config: { rateLimit: { max: 60, timeWindow: '1 hour' } },
+    },
+    async (request, reply) => {
+      if (!store.reviewSubmission)
+        return reply.code(503).send({ error: 'moderation_unavailable' })
+      const submission = await store.reviewSubmission({
+        id: request.params.id,
+        action: request.body.action,
+        reason: request.body.reason,
+        reviewedBy:
+          request.headers['x-dshhub-publisher']?.toString() ?? 'moderator',
+      })
+      if (!submission)
+        return reply.code(404).send({ error: 'review_submission_not_found' })
       return submission
     },
   )

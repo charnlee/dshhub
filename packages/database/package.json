@@ -19,13 +19,15 @@
     "@dshhub/contracts": "workspace:*",
     "@dshhub/catalog": "workspace:*",
     "drizzle-orm": "latest",
-    "postgres": "latest"
+    "postgres": "latest",
+    "semver": "latest"
   },
   "devDependencies": {
+    "@types/semver": "latest",
     "@types/node": "latest",
     "drizzle-kit": "latest",
     "tsx": "latest",
     "tsup": "latest",
-    "typescript": "latest"
+    "typescript": "6.0.3"
   }
 }

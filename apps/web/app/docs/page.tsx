@@ -47,12 +47,15 @@ export default function DocsPage() {
       <section className="mt-16">
         <div className="flex items-center gap-2">
           <Braces className="size-5 text-primary" />
-          <h2 className="text-2xl font-semibold">CLI 预览</h2>
+          <h2 className="text-2xl font-semibold">搜索与安装</h2>
         </div>
         <pre className="mt-5 overflow-x-auto rounded-2xl border bg-neutral-950 p-6 text-sm leading-7 text-neutral-300">
-          <code>{`dsh hub search "审查 GitHub Pull Request"
-dsh hub inspect @dshhub/github-toolkit
-dsh hub install @dshhub/github-toolkit --profile coding`}</code>
+          <code>{`curl 'https://api.dshhub.cn/v1/plugins?q=dsh-tui'
+curl -X POST 'https://api.dshhub.cn/v1/plugins/deepseek-harness-tui--dsh-tui/install-plan' \\
+  -H 'content-type: application/json' -d '{"profile":"coding"}'
+
+# 确认安装计划后，使用 DeepSeek Harness 安装器
+npx @deepseek-ai/dsh plugin --profile coding add @deepseek-harness-tui/dsh-tui@0.7.3`}</code>
         </pre>
       </section>
     </div>

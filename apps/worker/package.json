@@ -20,6 +20,6 @@
     "@types/tar-stream": "latest",
     "tsx": "latest",
     "tsup": "latest",
-    "typescript": "latest"
+    "typescript": "6.0.3"
   }
 }

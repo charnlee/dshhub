@@ -14,14 +14,20 @@ export function PublishForm() {
   const [submission, setSubmission] = useState<Submission>()
 
   useEffect(() => {
-    if (!submission || !['queued', 'indexing'].includes(submission.status))
+    if (
+      !submission ||
+      !['queued', 'indexing', 'review_required'].includes(submission.status)
+    )
       return
-    const timer = window.setInterval(async () => {
-      const response = await fetch(`/api/submissions/${submission.id}`, {
-        cache: 'no-store',
-      })
-      if (response.ok) setSubmission((await response.json()) as Submission)
-    }, 2000)
+    const timer = window.setInterval(
+      async () => {
+        const response = await fetch(`/api/submissions/${submission.id}`, {
+          cache: 'no-store',
+        })
+        if (response.ok) setSubmission((await response.json()) as Submission)
+      },
+      submission.status === 'review_required' ? 10_000 : 2_000,
+    )
     return () => window.clearInterval(timer)
   }, [submission])
 
@@ -151,6 +157,7 @@ export function PublishForm() {
             <CheckCircle2 className="size-4" />
             {submission.status === 'queued' && '已进入索引队列'}
             {submission.status === 'indexing' && '正在检查和索引'}
+            {submission.status === 'review_required' && '等待人工审核'}
             {submission.status === 'published' && '插件已经发布'}
             {submission.status === 'rejected' && '发布未通过'}
           </p>

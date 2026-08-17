@@ -15,3 +15,11 @@ export function publicationPolicyError(indexed: IndexedPackage) {
   ]
   return new Error(`安全策略拒绝发布：${reasons.join('；')}`)
 }
+
+export function publicationReviewReason(indexed: IndexedPackage) {
+  const warnings = indexed.analysis?.findings.filter(
+    (finding) => finding.severity === 'warning',
+  )
+  if (!warnings?.length) return undefined
+  return `需要人工审核：${warnings.map((finding) => finding.message).join('；')}`
+}

@@ -11,12 +11,13 @@ import {
   PackageCheck,
   ScanSearch,
   ShieldCheck,
+  Star,
 } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
-import { CopyCommand } from '@/components/copy-command'
+import { InstallPlan } from '@/components/install-plan'
 import { PluginIcon } from '@/components/plugin-icon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -107,6 +108,10 @@ export default async function PluginPage({ params }: PluginPageProps) {
               <Download className="size-4" />{' '}
               {formatDownloads(plugin.downloads)} 次安装
             </span>
+            <span className="flex items-center gap-1.5">
+              <Star className="size-4" /> {formatDownloads(plugin.githubStars)}{' '}
+              Stars
+            </span>
             <span>v{plugin.version}</span>
             <span>{plugin.license}</span>
           </div>
@@ -123,9 +128,9 @@ export default async function PluginPage({ params }: PluginPageProps) {
           <section>
             <h2 className="text-xl font-semibold">安装</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Harness 会在应用计划前展示解析后的版本、权限以及配置差异。
+              先生成只读安装计划，审查固定版本、制品、配置变化和验证状态；明确确认后才会显示命令。
             </p>
-            <CopyCommand command={plugin.installCommand} />
+            <InstallPlan slug={plugin.slug} />
           </section>
 
           <section>
@@ -168,30 +173,39 @@ export default async function PluginPage({ params }: PluginPageProps) {
           <section>
             <h2 className="text-xl font-semibold">权限标签</h2>
             <div className="mt-4 overflow-hidden rounded-2xl border bg-card">
-              {plugin.permissions.map((permission, index) => (
-                <div
-                  key={permission.id}
-                  className={`flex gap-4 p-5 ${index ? 'border-t' : ''}`}
-                >
-                  {permission.risk === 'high' ? (
-                    <AlertTriangle className="mt-0.5 size-5 text-amber-600" />
-                  ) : (
-                    <ShieldCheck className="mt-0.5 size-5 text-primary" />
-                  )}
-                  <div>
-                    <p className="font-medium">{permission.label}</p>
-                    <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                      {permission.detail}
-                    </p>
-                  </div>
-                  <Badge
-                    variant={permission.risk === 'high' ? 'warning' : 'outline'}
-                    className="ml-auto h-fit"
+              {plugin.permissions.length > 0 ? (
+                plugin.permissions.map((permission, index) => (
+                  <div
+                    key={permission.id}
+                    className={`flex gap-4 p-5 ${index ? 'border-t' : ''}`}
                   >
-                    {riskLabel[permission.risk]}
-                  </Badge>
+                    {permission.risk === 'high' ? (
+                      <AlertTriangle className="mt-0.5 size-5 text-amber-600" />
+                    ) : (
+                      <ShieldCheck className="mt-0.5 size-5 text-primary" />
+                    )}
+                    <div>
+                      <p className="font-medium">{permission.label}</p>
+                      <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                        {permission.detail}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        permission.risk === 'high' ? 'warning' : 'outline'
+                      }
+                      className="ml-auto h-fit"
+                    >
+                      {riskLabel[permission.risk]}
+                    </Badge>
+                  </div>
+                ))
+              ) : (
+                <div className="flex gap-3 p-5 text-sm text-muted-foreground">
+                  <ShieldCheck className="size-5 shrink-0 text-primary" />
+                  清单未声明额外权限；这不代表已经完成沙箱验证。
                 </div>
-              ))}
+              )}
             </div>
           </section>
 
@@ -278,7 +292,7 @@ export default async function PluginPage({ params }: PluginPageProps) {
               ))}
             </div>
             <p className="mt-5 border-t pt-4 text-xs leading-5 text-muted-foreground">
-              最近验证：
+              最近索引：
               {new Date(plugin.verifiedAt).toLocaleDateString('zh-CN', {
                 dateStyle: 'medium',
               })}
@@ -303,12 +317,16 @@ export default async function PluginPage({ params }: PluginPageProps) {
               <div>
                 <dt className="text-muted-foreground">平台</dt>
                 <dd className="mt-2 flex flex-wrap gap-1.5">
-                  {plugin.verification.compatibility.platforms.map(
-                    (platform) => (
-                      <Badge key={platform} variant="secondary">
-                        {platformLabel[platform]}
-                      </Badge>
-                    ),
+                  {plugin.verification.compatibility.platforms.length > 0 ? (
+                    plugin.verification.compatibility.platforms.map(
+                      (platform) => (
+                        <Badge key={platform} variant="secondary">
+                          {platformLabel[platform]}
+                        </Badge>
+                      ),
+                    )
+                  ) : (
+                    <Badge variant="outline">尚未验证</Badge>
                   )}
                 </dd>
               </div>

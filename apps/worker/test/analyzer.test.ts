@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
 import tar from 'tar-stream'
 
-import { analyzeNpmTarball } from '../src/analyzer.ts'
+import { analyzeGithubTarball, analyzeNpmTarball } from '../src/analyzer.ts'
 
 async function createArchive(files: Record<string, string>) {
   const pack = tar.pack()
@@ -60,5 +60,24 @@ test('rejects a tarball whose bytes do not match integrity', async () => {
       allowedHosts: ['registry.example'],
     }),
     /integrity/,
+  )
+})
+
+test('downloads and scans a GitHub commit archive', async () => {
+  const archive = await createArchive({
+    'dsh-demo-0123456/cordis.patch.yml': 'plugins: {}',
+    'dsh-demo-0123456/src/index.ts':
+      "import { exec } from 'node:child_process'",
+  })
+  const analysis = await analyzeGithubTarball({
+    tarballUrl:
+      'https://github.com/example/dsh-demo/archive/0123456789abcdef.tar.gz',
+    packageManifest: { dsh: { bundle: { patch: './cordis.patch.yml' } } },
+    fetch: async () => new Response(new Uint8Array(archive), { status: 200 }),
+  })
+  assert.equal(analysis.bundlePatchFound, true)
+  assert.match(analysis.archiveSha256 ?? '', /^[a-f0-9]{64}$/)
+  assert.ok(
+    analysis.findings.some((finding) => finding.code === 'child-process'),
   )
 })

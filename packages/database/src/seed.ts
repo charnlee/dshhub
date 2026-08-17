@@ -5,15 +5,38 @@ import { createPostgresRegistryStore } from './index.js'
 
 const store = createPostgresRegistryStore()
 
+const legacyPreviewPackages = [
+  '@dshhub/github-toolkit',
+  '@dshhub/local-memory',
+  '@northstar/dsh-model-router',
+  '@mosaic/dsh-browser-observer',
+]
+
 try {
   await store.client`DELETE FROM submissions WHERE requested_by = 'development-seed'`
+  await store.client`
+    DELETE FROM plugins
+    WHERE package_name = ANY(${legacyPreviewPackages})
+  `
   for (const plugin of plugins) {
+    const githubArtifact = plugin.artifact?.integrity.startsWith('git:')
+    const source = githubArtifact ? 'github' : 'npm'
+    const ref = githubArtifact
+      ? plugin.artifact?.integrity.replace(/^git:/, '')
+      : undefined
     const submission = await store.createSubmission(
-      {
-        source: 'npm',
-        packageName: plugin.packageName,
-        version: plugin.version,
-      },
+      source === 'github'
+        ? {
+            source,
+            repository: plugin.repository,
+            ref,
+            version: plugin.version,
+          }
+        : {
+            source,
+            packageName: plugin.packageName,
+            version: plugin.version,
+          },
       'development-seed',
     )
     const job = await store.claimIndexJob('development-seed', submission.id)
@@ -34,11 +57,12 @@ try {
       },
     }
     const indexed: IndexedPackage = {
-      source: 'npm',
+      source,
       packageName: plugin.packageName,
       version: plugin.version,
-      integrity: `sha512-development-seed-${plugin.slug}`,
-      tarballUrl: `https://registry.npmjs.org/${encodeURIComponent(plugin.packageName)}/-/${plugin.slug}.tgz`,
+      integrity:
+        plugin.artifact?.integrity ?? `sha512-development-seed-${plugin.slug}`,
+      tarballUrl: plugin.artifact?.tarballUrl,
       repository: plugin.repository,
       manifest,
       packageManifest: {
@@ -58,7 +82,10 @@ try {
       UPDATE plugins
       SET featured = ${Boolean(plugin.featured)},
           trust_level = ${plugin.trustLevel},
-          downloads = ${plugin.downloads}
+          downloads = ${plugin.downloads},
+          github_stars = ${plugin.githubStars},
+          publisher_name = ${plugin.publisher},
+          icon = ${plugin.icon}
       WHERE package_name = ${plugin.packageName}
     `
   }

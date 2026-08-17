@@ -10,7 +10,7 @@
     "@dshhub/contracts": "workspace:*"
   },
   "devDependencies": {
-    "typescript": "latest"
+    "typescript": "6.0.3"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
